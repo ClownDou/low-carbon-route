@@ -771,9 +771,18 @@
       () => {
         try {
           geocoder = new AMap.Geocoder({ city: DEFAULT_CITY });
-          driving  = new AMap.Driving({ policy: AMap.DrivingPolicy.LEAST_TIME });
+          driving  = new AMap.Driving({
+            policy: AMap.DrivingPolicy.LEAST_TIME,
+            hideMarkers: true,     // 起终点标记由我们自绘（起/终气泡），避免插件再画一套
+            autoFitView: false,    // 三种路线共用一次 fitView，交给 fitVisibleRoutes 统一处理
+          });
           transfer = new AMap.Transfer({ city: DEFAULT_CITY });
-          riding   = new AMap.Riding();
+          // 骑行：policy 0 = 推荐路线及最快路线综合（1 推荐路线 / 2 最快路线）
+          riding   = new AMap.Riding({
+            policy: 0,
+            hideMarkers: true,
+            autoFitView: false,    // 同上：避免单个方式抢走视野
+          });
         } catch (e) {
           console.error('[插件实例化失败]', e);
           showMapOverlay('❌ 地图服务初始化失败',
@@ -1006,6 +1015,23 @@
   }
 
   /* ============================ 三种路径规划 ============================ */
+  // 高德规划失败时会在 result.info 里给出原因码，这里映射成面板上的简短中文提示
+  const PLAN_FAIL_HINTS = {
+    TOO_CLOSE: '起终点过近',
+    OVER_DIRECTION_RANGE: '超出规划范围',
+    INVALID_PARAMS: '参数有误',
+    INVALID_USER_KEY: 'Key 无效',
+    INVALID_USER_SCODE: '安全密钥无效',
+    ENGINE_RESPONSE_DATA_ERROR: '服务返回异常',
+    SERVICE_NOT_AVAILABLE: '该区域暂不支持',
+  };
+
+  function hintForFailure(status, result) {
+    const info = result && result.info;
+    if (info && PLAN_FAIL_HINTS[info]) return PLAN_FAIL_HINTS[info];
+    return status === 'no_data' ? '无可行路线' : '规划失败';
+  }
+
   function apiForMode(modeKey) {
     if (modeKey === 'driving') return driving;
     if (modeKey === 'transit') return transfer;
@@ -1048,8 +1074,9 @@
         }
         try {
           if (status !== 'complete' || !result) {
-            console.error('[' + conf.label + '规划失败] status=' + status, result);
-            settle(status === 'no_data' ? '无可行路线' : '规划失败', 'err');
+            console.error('[' + conf.label + '规划失败] status=' + status
+              + ' info=' + ((result && result.info) || '-'), result);
+            settle(hintForFailure(status, result), 'err');
             return;
           }
           const route = extractRoute(modeKey, result);
@@ -1079,6 +1106,9 @@
             distance: distance, time: time, carbonKg: carbonKg,
             label: conf.label, color: conf.color,
           };
+          // 控制台输出原始数据，方便核对碳核算（距离单位米、耗时单位秒）
+          console.info('[' + conf.label + '规划成功] 距离 ' + distance + ' 米，预计耗时 '
+            + time + ' 秒，碳排放 ' + carbonKg.toFixed(3) + ' kg CO2e');
           settle('规划成功', 'ok');
         } catch (err) {
           console.error('[' + conf.label + '结果处理异常]', err);

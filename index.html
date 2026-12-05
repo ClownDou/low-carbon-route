@@ -291,7 +291,7 @@
 
     <div class="panel-body">
       <div class="section">
-        <div class="section-title">起终点</div>
+        <div class="section-title">起终点<span id="build-tag" style="float:right;font-size:11px;color:#9aa9b6;font-weight:400"></span></div>
         <div class="field">
           <label class="field-label" for="start-input">起点</label>
           <input id="start-input" type="text" placeholder="如：石家庄站" autocomplete="off" maxlength="60" />
@@ -440,6 +440,7 @@
   const SEARCH_TIMEOUT_MS = 20000;      // 单种方式路径规划上限
   const MIN_PLAN_INTERVAL_MS = 300;     // 两次点击的最小间隔（防抖）
   const MIN_TRIP_DISTANCE_M = 50;       // 起终点最小间距（米）
+  const APP_VERSION = 'r3 · 2026-12-05 16:40';  // 构建版本：用于确认浏览器加载的是不是最新代码
 
   /* ============================ 全局状态 ============================ */
   let map = null;
@@ -777,9 +778,9 @@
             autoFitView: false,    // 三种路线共用一次 fitView，交给 fitVisibleRoutes 统一处理
           });
           transfer = new AMap.Transfer({ city: DEFAULT_CITY });
-          // 骑行：policy 0 = 推荐路线及最快路线综合（1 推荐路线 / 2 最快路线）
+          // 骑行：不传 policy，使用默认策略（推荐+最快综合）。
+          // 注意：个别环境下显式传 policy 会被插件判为非法参数，默认值最稳。
           riding   = new AMap.Riding({
-            policy: 0,
             hideMarkers: true,
             autoFitView: false,    // 同上：避免单个方式抢走视野
           });
@@ -1074,9 +1075,14 @@
         }
         try {
           if (status !== 'complete' || !result) {
-            console.error('[' + conf.label + '规划失败] status=' + status
-              + ' info=' + ((result && result.info) || '-'), result);
-            settle(hintForFailure(status, result), 'err');
+            const info = (result && result.info) || '-';
+            console.error('[' + conf.label + '规划失败] status=' + status + ' info=' + info, result);
+            // 留存最近一次原始返回，方便在控制台输入 __lastPlan.riding 直接查看真实原因
+            window.__lastPlan = window.__lastPlan || {};
+            window.__lastPlan[modeKey] = { status: status, info: info, raw: result };
+            const hint = hintForFailure(status, result);
+            settle(hint, 'err');
+            toast(conf.label + '规划失败：' + hint + '（按 F12 看控制台详情）');
             return;
           }
           const route = extractRoute(modeKey, result);
@@ -1109,6 +1115,10 @@
           // 控制台输出原始数据，方便核对碳核算（距离单位米、耗时单位秒）
           console.info('[' + conf.label + '规划成功] 距离 ' + distance + ' 米，预计耗时 '
             + time + ' 秒，碳排放 ' + carbonKg.toFixed(3) + ' kg CO2e');
+          window.__lastPlan = window.__lastPlan || {};
+          window.__lastPlan[modeKey] = {
+            status: 'complete', distance: distance, time: time, carbonKg: carbonKg,
+          };
           settle('规划成功', 'ok');
         } catch (err) {
           console.error('[' + conf.label + '结果处理异常]', err);
@@ -1421,6 +1431,10 @@
   }
 
   /* ============================ 启动 ============================ */
+  // 版本号同时输出到面板与控制台，用来确认浏览器拿到的是不是最新构建
+  const buildTag = $('build-tag');
+  if (buildTag) buildTag.textContent = APP_VERSION;
+  console.info('[app] 版本 ' + APP_VERSION + ' · 加载完成；若三种方式都无数据，请先 Ctrl+F5 强制刷新');
   bindEvents();
   loadAmap();
   </script>

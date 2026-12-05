@@ -31,18 +31,12 @@ jobs:
           mkdir -p dist
           cp index.html dist/index.html
 
-      # 用仓库 Secrets 注入高德 Key（仓库里始终只有占位符）
+      # 用仓库 Secrets/Variables 注入高德 Key（仓库里始终只有占位符）
       - name: Inject AMap key
         env:
-          AMAP_KEY: ${{ secrets.AMAP_KEY }}
-          AMAP_SECURITY_CODE: ${{ secrets.AMAP_SECURITY_CODE }}
+          AMAP_KEY: ${{ vars.AMAP_KEY || secrets.AMAP_KEY }}
+          AMAP_SECURITY_CODE: ${{ vars.AMAP_SECURITY_CODE || secrets.AMAP_SECURITY_CODE }}
         run: node inject-env.js dist/index.html
-
-      # 首次运行自动开启仓库的 Pages（公开仓库 + pages:write 即可）
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

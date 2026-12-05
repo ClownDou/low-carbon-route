@@ -38,6 +38,12 @@ jobs:
           AMAP_SECURITY_CODE: ${{ secrets.AMAP_SECURITY_CODE }}
         run: node inject-env.js dist/index.html
 
+      # 首次运行自动开启仓库的 Pages（公开仓库 + pages:write 即可）
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:

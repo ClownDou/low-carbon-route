@@ -11,3 +11,6 @@ local-config.js
 
 # 部署成品（含 Key，禁止提交）
 deploy/
+
+# 本地临时文件（测试脚本、探针产物）
+.tmp/

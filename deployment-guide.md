@@ -1,170 +1,129 @@
-# 低碳出行路线规划网页 —— Vercel 部署与网络访问指南
+# 低碳出行路线规划网页 —— 部署与运维指南
 
 > 适用项目：`low-carbon-route`（单文件静态网页）
-> 站点地址：https://low-carbon-route.vercel.app
-> 更新日期：2026-12-04
+> 线上站点：**https://ClownDou.github.io/low-carbon-route/**
+> 仓库：https://github.com/ClownDou/low-carbon-route
+> 更新日期：2026-12-05
 
 ---
 
 ## 一、项目结构速览
 
-| 文件 | 作用 | 是否进 Git 仓库 |
+| 文件 | 作用 | 进仓库 |
 |---|---|---|
 | `index.html` | 网页全部代码（高德地图 + ECharts + 碳核算） | ✅ |
-| `inject-env.js` | Vercel 构建期把环境变量注入 Key 占位符 | ✅ |
-| `vercel.json` | Vercel 构建配置 | ✅ |
-| `.gitignore` | 忽略规则 | ✅ |
+| `inject-env.js` | 构建期把 `AMAP_KEY` / `AMAP_SECURITY_CODE` 注入占位符 | ✅ |
+| `.github/workflows/pages.yml` | GitHub Pages 自动部署流水线 | ✅ |
+| `build-deploy.js` | 生成自包含的 `deploy/index.html`（含真实 Key，供 Cloudflare/OSS 手动上传） | ✅ |
 | `local-config.js` | 本地开发用的高德 Key（**含真实 Key**） | ❌ 已忽略 |
-| `节能减排(1).docx` | 调研报告原文 | ❌ 未提交 |
+| `deploy/` | `build-deploy.js` 生成的产物目录 | ❌ 已忽略 |
+| `.tmp/` | 测试脚本临时目录 | ❌ 已忽略 |
 
 ---
 
-## 二、部署全过程（已完成的步骤，附说明）
+## 二、Key 的安全管理（重要）
 
-### 第 1 步：本地 Git 仓库
+网页用的是高德 **Web端(JS API)** Key，它天生运行在浏览器里，任何人看源码都能拿到——
+所以"保密"的重点不是藏 Key，而是**别把 Key 提交进仓库** + 加域名白名单防刷。
 
-```
-git init -b main
-git add index.html inject-env.js vercel.json .gitignore
-git commit -m "低碳出行路线规划 MVP"
-```
+三层处理：
 
-### 第 2 步：Key 的安全管理（重要）
+1. **本地开发**：`index.html` 优先读同目录 `local-config.js` 的
+   `window.LOCAL_AMAP_KEY` / `window.LOCAL_AMAP_SECURITY_CODE`，该文件被 `.gitignore` 忽略；
+2. **仓库源码**：只有占位符 `YOUR_AMAP_KEY_HERE` / `YOUR_SECURITY_CODE_HERE`；
+3. **线上构建**：流水线里用仓库 Variables / Secrets 注入（见下节），构建产物里才是真实 Key。
 
-高德 Key 绝不进仓库，做了三层处理：
-
-1. **本地开发**：`index.html` 优先读取同目录 `local-config.js` 里的
-   `window.LOCAL_AMAP_KEY` / `window.LOCAL_AMAP_SECURITY_CODE`，
-   该文件被 `.gitignore` 忽略，永远不提交；
-2. **Git 仓库**：`index.html` 里只有占位符 `YOUR_AMAP_KEY_HERE`；
-3. **Vercel 线上**：构建命令 `node inject-env.js` 在构建期读取环境变量，
-   把占位符替换成真实 Key（线上页面源码里能看到 Key 属正常现象，
-   高德 JS API 的 Key 本来就是浏览器端使用的，可再加域名白名单防护）。
-
-### 第 3 步：推送到 GitHub
-
-```
-git remote add origin https://github.com/ClownDou/low-carbon-route.git
-git push -u origin main
-```
-
-- 首次推送会弹出浏览器授权窗口（Git Credential Manager），点授权即可；
-- 备用方案：GitHub → Settings → Developer settings → Personal access tokens (classic)，
-  勾选 `repo` 生成 Token，推送时密码处粘贴 Token。
-
-### 第 4 步：Vercel 关联部署（方案 B：GitHub 自动关联）
-
-1. 打开 https://vercel.com → 用 **GitHub 账号**登录；
-2. **Add New → Project** → 在列表里找到并 Import `low-carbon-route` 仓库；
-3. 配置页按下面填：
-
-| 配置项 | 值 |
-|---|---|
-| Framework Preset | **Other** |
-| Root Directory | `./` |
-| Build Command | `node inject-env.js` |
-| Output Directory | `.` |
-
-4. 点 **Deploy**。
-
-### 第 5 步：配置环境变量
-
-Vercel 项目 → **Settings → Environment Variables**，添加两项
-（勾选 Production ✅ 和 Preview ✅）：
-
-| 名称 | 值 |
-|---|---|
-| `AMAP_KEY` | 你的高德 Web端(JS API) Key |
-| `AMAP_SECURITY_CODE` | 对应的安全密钥 |
-
-### 第 6 步：Redeploy（重新部署）
-
-环境变量改动后必须重新部署才生效：
-**Deployments → 最新一次部署右侧 ⋯ → Redeploy**。
-
-构建日志出现 `[inject-env] AMAP_KEY：已注入` 即表示 Key 注入成功。
-
-### 第 7 步：访问站点
-
-- 默认域名：**https://low-carbon-route.vercel.app**（永久有效，只要项目不删）；
-- 每次 `git push` 都会自动触发重新部署（这就是方案 B 的好处）；
-- 想换更正式的域名：Vercel 项目 → Settings → Domains → 添加自定义域名。
+`.gitignore` 已包含：`local-config.js`、`deploy/`、`*.exe`、`node_modules/`、`*.log` 等。
 
 ---
 
-## 三、网络代理与国内访问（重点）
+## 三、线上部署是怎么跑起来的（GitHub Pages）
 
-### 3.1 为什么国内访问 Vercel 会失败
+### 3.1 一次性开通（已完成）
 
-- `*.vercel.app` 域名在大陆**没有稳定线路**，时常被干扰或阻断，属正常现象；
-- 表现：打不开 / `ERR_CONNECTION_TIMED_OUT` / `DNS_PROBE_FINISHED_NXDOMAIN` / 一直转圈；
-- 这与代码无关，部署本身是成功的，换网络即可验证。
+1. 仓库建立并推送；
+2. 开通 Pages（`POST /repos/ClownDou/low-carbon-route/pages`，`build_type: workflow`），
+   访问地址固定为 `https://ClownDou.github.io/low-carbon-route/`；
+3. 仓库 → **Settings → Secrets and variables → Actions**：
+   - **Variables**（推荐，明文即可）：`AMAP_KEY`、`AMAP_SECURITY_CODE`
+   - 或 **Secrets**：同名两项
+   - 流水线写法是 `${{ vars.AMAP_KEY || secrets.AMAP_KEY }}`，两边放哪边都行。
 
-### 3.2 部署链路本身需要代理吗？
+### 3.2 流水线做什么（`.github/workflows/pages.yml`）
 
-- **不需要**。`git push` 到 GitHub、Vercel 从 GitHub 拉代码、高德 API 调用，
-  这一整条构建链路在国内通常都直连可用；
-- 只有「**访问** Vercel 控制台 / 站点页面」这一步可能需要代理。
+```
+push 到 main
+  → checkout
+  → node inject-env.js dist/index.html      # 把环境变量写进占位符
+  → （可选）node build-deploy.js            # 生成 deploy/ 自包含包
+  → upload-pages-artifact（dist）
+  → deploy-pages
+```
 
-### 3.3 访问方法
-
-**方法 1：代理工具（临时测试用）**
-- 常见客户端：Clash Verge / v2rayN / Shadowrocket（手机），配好订阅后开启「规则模式」；
-- 规则模式会自动让 `*.vercel.app` 走代理、国内网站直连；
-- 注意：高德地图 API 必须走直连（国内服务），不要把 `webapi.amap.com` 设成代理，
-  否则地图反而加载不出来。
-
-**方法 2：换网络验证**
-- 用手机流量（不开 WiFi）打开站点试一次，能打开就说明只是 WiFi/宽带线路问题。
-
-**方法 3：自定义域名（长期方案）**
-- 在 Vercel 项目 → Settings → Domains 绑定自己的域名：
-  - 域名 DNS 加一条 CNAME：`主机记录` 填 `www`（或 `@`），`记录值` 填 `cname.vercel-dns.com`；
-  - 或加 A 记录指向 `76.76.21.21`；
-- 注意：域名未备案时国内访问仍可能受限，自定义域名主要是让 URL 更正式，
-  彻底解决大陆访问需要换国内托管（见下）。
-
-**方法 4：迁移到国内静态托管（彻底方案）**
-- 阿里云 OSS 静态网站托管 / 腾讯云 COS + CDN：速度快、稳定，但**需要备案域名**；
-- 部署方式相同：`node inject-env.js` 注入 Key 后，把整个目录上传即可。
-
----
-
-## 四、常见报错排查对照表
-
-| 现象 | 原因 | 解决办法 |
-|---|---|---|
-| 页面打不开、转圈、连接超时 | 国内网络访问不了 `*.vercel.app` | 见第三章：换代理/换网络/绑域名 |
-| 403 / "You are not authorized to access this site" | ① Vercel 账号开启了「URL 授权保护」；② 项目不存在或被安全检测 | ① Vercel → Settings → URLs → 按提示添加/验证站点域名；② 确认项目没被删除 |
-| 403 / "Invalid scopes"（部署或导入时） | GitHub 授权给 Vercel 的权限不足或过期 | Vercel 右上角头像 → Account Settings → Connections → 断开 GitHub 重新连接授权 |
-| 地图不显示，控制台报 `INVALID_USER_KEY` | 线上 Key 没注入成功 | 检查环境变量是否配好 → Redeploy → 看日志有无「已注入」 |
-| 地图报 `INVALID_USER_SCODE`（本地） | 安全密钥缺失 | 检查 `local-config.js` 里的 `LOCAL_AMAP_SECURITY_CODE` |
-| 地图报 10008 / 域名白名单（本地运行 OK、线上不行） | 高德 Key 的域名白名单没加站点域名 | console.amap.com → Key 设置 → 白名单加 `low-carbon-route.vercel.app` |
-| 404 NOT_FOUND | Vercel Output Directory 配错 | 应为 `.`（项目根目录） |
-| 部署失败想看原因 | —— | Vercel → Deployments → 该次部署 → **View Logs** |
-| 图表空白但地图正常 | ECharts CDN 被网络拦截 | 刷新重试；或把 ECharts 下载到本地随项目部署 |
-
----
-
-## 五、常用命令速查
+### 3.3 日常更新
 
 ```bash
-# 本地预览（在项目目录）
-python -m http.server 8000        # 浏览器打开 http://localhost:8000
-# （直接双击 index.html 也可以，高德 JS API 支持 file:// 协议）
-
-# 提交并触发 Vercel 自动部署
 git add -A
 git commit -m "更新说明"
-git push
+git push                # 自动触发构建，约 1 分钟上线
+```
 
-# 查看远程仓库
-git remote -v
+查看运行：仓库 → **Actions** → 最新一次 `Deploy to GitHub Pages`。
+
+> 注意：Pages 站点首次部署、或改了自定义域名后，生效可能有 1–2 分钟延迟；
+> 强制刷新（Ctrl+F5）再看。
+
+---
+
+## 四、高德控制台必做设置
+
+1. console.amap.com → 应用管理 → 我的应用 → Key 详情；
+2. **安全域名白名单**里加上：
+   - `clowndou.github.io`（线上）
+   - `localhost`、`127.0.0.1`（本地调试）
+3. 如果页面报 `INVALID_USER_KEY`：Key 不对或没注入；
+   报 `10008` / 域名受限：白名单没加当前域名；
+   报 `INVALID_USER_SCODE`：安全密钥缺失。
+
+---
+
+## 五、本地开发
+
+```bash
+# 项目根目录新建 local-config.js（已被忽略，不会提交）
+# window.LOCAL_AMAP_KEY = '你的 Key';
+# window.LOCAL_AMAP_SECURITY_CODE = '安全密钥';
+
+python -m http.server 8000        # 打开 http://localhost:8000
+# 或直接双击 index.html（高德 JS API 支持 file://）
 ```
 
 ---
 
-## 六、一句话总结
+## 六、部署链路排障（本项目真实踩过的坑）
 
-> 部署靠 GitHub + Vercel 自动完成，Key 靠环境变量注入；访问不了站点
-> 优先怀疑「网络代理/线路」而不是「部署失败」——先换网络验证，再看部署日志。
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| `git push` 报 `couldn't create signal pipe, Win32 error 5` | 便携版 Git 的 MSYS ssh 在 cmd/PowerShell 下被系统拦截 | 用 Windows 自带 ssh：`GIT_SSH_COMMAND="C:/Windows/System32/OpenSSH/ssh.exe" git push`，或 `git config --global core.sshCommand "C:/Windows/System32/OpenSSH/ssh.exe"` |
+| `Permission denied (publickey)` | 公钥未加到 GitHub | Settings → SSH and GPG keys → New SSH key，粘贴 `~/.ssh/id_ed25519.pub` |
+| 22 端口超时 | 网络封 SSH | `~/.ssh/config` 里 `Host github.com` → `Hostname ssh.github.com`、`Port 443` |
+| Actions 在 "Setup Pages" 失败：`Resource not accessible by integration` | configure-pages 的自动开通需要 PAT/App 权限，`GITHUB_TOKEN` 不行 | 已改为提前用 API 开通 Pages，工作流不再带 `enablement: true` |
+| Actions 成功但页面仍是旧内容 | CDN 缓存 / 部署延迟 | 等 1 分钟 + Ctrl+F5；Actions 里看 `deploy-pages` 是否绿 |
+| 页面能开但地图白屏、控制台 404 `local-config.js` | 线上不需要本地配置引用 | 流水线已用 `sed` 删除该 `<script>` 标签 |
+| 国内访问 `*.github.io` 慢 | 国内到 GitHub Pages 线路不稳 | 换网络/手机流量验证；长期方案：Cloudflare Pages、阿里云 OSS + CDN（需备案域名） |
+
+---
+
+## 七、备用部署途径
+
+- **Cloudflare Pages（手动上传）**：`node build-deploy.js` → 上传 `deploy/`；
+  该目录里的 `index.html` 已包含真实 Key，**不要提交**（已忽略）。
+- **Vercel**：仓库自带 `vercel.json`（`node inject-env.js` + 输出 `.`），导入仓库并配好
+  `AMAP_KEY` / `AMAP_SECURITY_CODE` 环境变量即可；`*.vercel.app` 国内不稳定。
+
+---
+
+## 八、一句话总结
+
+> 推送 `main` 自动上线，Key 走 Variables 注入 + 域名白名单；
+> 打不开先分清是「构建失败（看 Actions）」还是「网络问题（换网络试试）」。

@@ -30,6 +30,9 @@ jobs:
         run: |
           mkdir -p dist
           cp index.html dist/index.html
+          # 线上不需要本地开发用的 local-config.js 引用（该文件不在仓库里）
+          sed -i '/<script src="local-config\.js"><\/script>/d' dist/index.html
+          echo "占位符残留：$(grep -c 'YOUR_.*_HERE' dist/index.html || true)"
 
       # 用仓库 Secrets/Variables 注入高德 Key（仓库里始终只有占位符）
       - name: Inject AMap key

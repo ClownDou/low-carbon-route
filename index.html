@@ -440,7 +440,7 @@
   const SEARCH_TIMEOUT_MS = 20000;      // 单种方式路径规划上限
   const MIN_PLAN_INTERVAL_MS = 300;     // 两次点击的最小间隔（防抖）
   const MIN_TRIP_DISTANCE_M = 50;       // 起终点最小间距（米）
-  const APP_VERSION = 'r3 · 2026-12-05 16:40';  // 构建版本：用于确认浏览器加载的是不是最新代码
+  const APP_VERSION = 'r4 · 2026-12-05 16:52';  // 构建版本：用于确认浏览器加载的是不是最新代码
 
   /* ============================ 全局状态 ============================ */
   let map = null;
@@ -857,14 +857,24 @@
     }).filter(Boolean);
   }
 
-  // 驾车 / 骑行：优先方案级 path，否则拼接 steps / rideSteps 的 path
-  function extractStepsPath(route) {
+  // 驾车 / 骑行：优先方案级 path，否则拼接分段数组里的 path。
+  // 注意：高德 2.0 的骑行方案把分段放在 route.rides（每段含 path），
+  // 只读 steps/rideSteps 会拿不到轨迹，界面上就表现为"无路线数据"。
+  function extractStepsPath(route, keyOrder) {
     if (route && route.path && route.path.length) return normalizePath(route.path);
-    const steps = (route && (route.steps || route.rideSteps)) || [];
-    const pts = [];
-    steps.forEach((s) => {
-      if (s && Array.isArray(s.path)) pts.push.apply(pts, normalizePath(s.path));
-    });
+    const keys = Array.isArray(keyOrder) && keyOrder.length
+      ? keyOrder
+      : ['steps', 'rideSteps', 'rides'];
+    let pts = [];
+    for (let i = 0; i < keys.length; i++) {
+      const list = route && route[keys[i]];
+      if (!Array.isArray(list) || !list.length) continue;
+      pts = [];
+      list.forEach((s) => {
+        if (s && Array.isArray(s.path)) pts.push.apply(pts, normalizePath(s.path));
+      });
+      if (pts.length) return pts;
+    }
     return pts;
   }
 
@@ -1088,15 +1098,24 @@
           const route = extractRoute(modeKey, result);
           const path = modeKey === 'transit'
             ? extractTransitPath(route)
-            : extractStepsPath(route);
+            : extractStepsPath(route, modeKey === 'riding'
+              ? ['rides', 'rideSteps', 'steps', 'segments']
+              : ['steps']);
 
-          if (!route || !path || !path.length) {
-            console.error('[' + conf.label + '数据异常]', result);
+          if (!route) {
+            console.error('[' + conf.label + '数据异常] routes 为空', result);
             settle('无路线数据', 'err');
             return;
           }
 
-          drawRoute(modeKey, path, route);
+          const hasPath = !!(path && path.length);
+          if (hasPath) {
+            drawRoute(modeKey, path, route);
+          } else {
+            // 轨迹字段不认识时不要误报"无数据"：先展示距离/耗时/碳排，
+            // 同时把真实字段名打到控制台，便于按实际返回结构调整解析。
+            console.error('[' + conf.label + '轨迹缺失] route 字段：' + Object.keys(route).join(', '), result);
+          }
 
           const distance = safeNumber(route.distance);
           const time = safeNumber(route.time);
@@ -1119,7 +1138,7 @@
           window.__lastPlan[modeKey] = {
             status: 'complete', distance: distance, time: time, carbonKg: carbonKg,
           };
-          settle('规划成功', 'ok');
+          settle(hasPath ? '规划成功' : '已规划（无轨迹）', 'ok');
         } catch (err) {
           console.error('[' + conf.label + '结果处理异常]', err);
           settle('解析失败', 'err');

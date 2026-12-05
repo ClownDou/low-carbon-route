@@ -5,3 +5,9 @@ node_modules/
 
 # 本地开发配置（含高德 Key），严禁提交
 local-config.js
+
+# 安装包等大文件不进仓库
+*.exe
+
+# 部署成品（含 Key，禁止提交）
+deploy/

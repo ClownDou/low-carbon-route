@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#00b96b" />
   <title>低碳出行路线规划</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>" />
   <style>
@@ -17,7 +18,7 @@
       --border: #dfeaf2;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    html, body { height: 100%; }
+    html, body { height: 100%; height: 100dvh; }
     body {
       font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", system-ui, sans-serif;
       color: var(--text);
@@ -31,20 +32,32 @@
       width: var(--panel-w);
       min-width: var(--panel-w);
       height: 100vh;
+      height: 100dvh;
       display: flex;
       flex-direction: column;
       background: #fff;
       border-right: 1px solid var(--border);
       z-index: 20;
+      overflow: hidden;
     }
     .panel-header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
       padding: 18px 16px;
       background: linear-gradient(135deg, #00b96b 0%, #00a06a 60%, #009a63 100%);
       color: #fff;
+      flex: none;
     }
     .panel-header h1 { font-size: 19px; font-weight: 700; letter-spacing: 1px; }
     .panel-header p { margin-top: 4px; font-size: 12px; opacity: .85; }
-    .panel-body { flex: 1; overflow-y: auto; padding: 14px 14px 20px; }
+    .panel-toggle {
+      display: none; flex: none;
+      padding: 4px 10px; font-size: 12px; line-height: 1.4;
+      color: #fff; background: rgba(255,255,255,.16);
+      border: 1px solid rgba(255,255,255,.55); border-radius: 6px;
+      cursor: pointer;
+    }
+    .panel-toggle:active { background: rgba(255,255,255,.3); }
+    .panel-body { flex: 1 1 auto; overflow-y: auto; padding: 14px 14px 20px; -webkit-overflow-scrolling: touch; }
 
     .section { margin-bottom: 16px; }
     .section-title {
@@ -78,6 +91,7 @@
     }
     .swap-btn:hover { background: #ddf1e6; }
     .swap-btn[data-pos="end"] { top: 76%; }
+    .swap-btn:disabled { opacity: .5; cursor: not-allowed; }
 
     #plan-btn {
       width: 100%; height: 42px; border: none; border-radius: 8px;
@@ -156,12 +170,16 @@
     }
 
     .panel-footer {
+      flex: none;
       padding: 10px 14px; border-top: 1px solid var(--border);
       font-size: 11px; color: var(--muted); line-height: 1.6;
     }
 
     /* ============ 右侧地图 ============ */
-    #map-container { flex: 1; height: 100vh; position: relative; }
+    #map-container {
+      flex: 1 1 auto; height: 100vh; height: 100dvh;
+      position: relative; min-width: 0; min-height: 0;
+    }
     #map { width: 100%; height: 100%; }
 
     /* 起点/终点标记 */
@@ -177,6 +195,7 @@
       position: absolute; inset: 0; z-index: 30;
       background: rgba(245,247,250,.96);
       display: flex; align-items: center; justify-content: center; padding: 20px;
+      overflow-y: auto;
     }
     #map-overlay.hidden { display: none; }
     .overlay-card {
@@ -219,16 +238,55 @@
       background: rgba(33,43,54,.92); color: #fff; padding: 10px 20px;
       border-radius: 8px; font-size: 13px; opacity: 0; pointer-events: none;
       transition: opacity .25s; z-index: 99; max-width: 80%;
+      text-align: center; word-break: break-word;
     }
     #toast.show { opacity: 1; }
+
+    /* ============ 移动端：左右布局降级为上下布局 ============ */
+    @media (max-width: 768px) {
+      body { flex-direction: column; }
+      #map-container {
+        order: 1;
+        flex: 1 1 auto;
+        height: auto;
+        min-height: 44vh;
+        min-height: 44dvh;
+      }
+      #panel {
+        order: 2;
+        width: 100%;
+        min-width: 0;
+        height: auto;
+        max-height: 56vh;
+        max-height: 56dvh;
+        border-right: none;
+        border-top: 1px solid var(--border);
+        transition: max-height .25s ease;
+      }
+      #panel.collapsed { max-height: 54px; }
+      #panel.collapsed .panel-body,
+      #panel.collapsed .panel-footer { display: none; }
+      .panel-header { padding: 10px 14px; }
+      .panel-header h1 { font-size: 15px; letter-spacing: .5px; }
+      .panel-header p { display: none; }
+      .panel-toggle { display: inline-block; }
+      .panel-body { padding: 10px 12px 16px; }
+      .chart-wrap { height: 170px; }
+      .mode-card { padding: 8px 10px; }
+      .mode-meta { font-size: 11px; }
+      #toast { bottom: 14px; max-width: 88%; font-size: 12px; padding: 9px 16px; }
+    }
   </style>
 </head>
 <body>
   <!-- ==================== 左侧控制面板 ==================== -->
   <aside id="panel">
     <div class="panel-header">
-      <h1>🌿 低碳出行路线规划</h1>
-      <p>驾车 · 公交 · 骑行 一键对比</p>
+      <div>
+        <h1>🌿 低碳出行路线规划</h1>
+        <p>驾车 · 公交 · 骑行 一键对比</p>
+      </div>
+      <button id="panel-toggle" class="panel-toggle" type="button" aria-expanded="true">收起</button>
     </div>
 
     <div class="panel-body">
@@ -236,11 +294,11 @@
         <div class="section-title">起终点</div>
         <div class="field">
           <label class="field-label" for="start-input">起点</label>
-          <input id="start-input" type="text" placeholder="如：石家庄站" autocomplete="off" />
+          <input id="start-input" type="text" placeholder="如：石家庄站" autocomplete="off" maxlength="60" />
         </div>
         <div class="field">
           <label class="field-label" for="end-input">终点</label>
-          <input id="end-input" type="text" placeholder="如：河北博物院" autocomplete="off" />
+          <input id="end-input" type="text" placeholder="如：河北博物院" autocomplete="off" maxlength="60" />
           <button id="swap-btn" class="swap-btn" data-pos="end" title="互换起终点" type="button">⇅</button>
         </div>
         <button id="plan-btn" type="button">开始规划</button>
@@ -307,7 +365,7 @@
   <main id="map-container">
     <div id="map"></div>
 
-    <!-- 未配置 Key 时的说明遮罩 -->
+    <!-- 未配置 Key / 初始化失败时的说明遮罩 -->
     <div id="map-overlay" class="hidden">
       <div class="overlay-card primary" id="overlay-card">
         <!-- 内容由 JS 动态填充 -->
@@ -323,7 +381,7 @@
     </div>
   </main>
 
-  <div id="toast"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
 
   <!-- ECharts（CDN，规划完成后用于碳排放对比图） -->
   <script src="https://registry.npmmirror.com/echarts/5.5.1/files/dist/echarts.min.js"></script>
@@ -339,8 +397,17 @@
    * --------------------------------------------------------------------
    * Key 不从代码里硬编码：优先读取同目录下 local-config.js 里的
    * window.LOCAL_AMAP_KEY / window.LOCAL_AMAP_SECURITY_CODE（本地开发用，
-   * 该文件已被 .gitignore 忽略，不会提交到 GitHub）；部署到 Vercel 时
-   * 由 inject-env.js 在构建期把下方占位符替换为环境变量。
+   * 该文件已被 .gitignore 忽略，不会提交到 GitHub）；部署到 Vercel /
+   * Cloudflare 时由 inject-env.js 在构建期把下方占位符替换为环境变量。
+   *
+   * 安全提示（重要）：
+   * 1. 高德 Web端(JS API) 的 Key 与安全密钥最终运行在浏览器里，部署后
+   *    一定能从页面源码中被看到，这是官方机制——用环境变量解决的是
+   *    "不写死在仓库里"，无法真正对用户保密。
+   * 2. 防刷靠控制台：给 Key 绑定 Referer 域名白名单、设置每日调用量上限
+   *    （高德开放平台 → 应用管理 → Key 详情）。
+   * 3. 若需要严格保密，必须把 Key 放到服务端代理，并改用高德 Web 服务
+   *    API（本项目为纯前端演示，未实现服务端）。
    * ==================================================================== */
   const AMAP_KEY = window.LOCAL_AMAP_KEY || 'YOUR_AMAP_KEY_HERE';
   const AMAP_SECURITY_CODE = window.LOCAL_AMAP_SECURITY_CODE || 'YOUR_SECURITY_CODE_HERE';
@@ -356,6 +423,7 @@
     transit: { label: '公交', color: '#fa8c16' },
     riding:  { label: '骑行', color: '#00b96b' },
   };
+  const MODE_KEYS = ['driving', 'transit', 'riding'];
 
   /* 碳排放因子（单位：克 CO2e / 公里）
    * driving=自驾 192g、bus=公交 82g、cycling=骑行 0g、walking=步行 0g */
@@ -365,6 +433,14 @@
   // 碳积分规则：每减排 1 kg CO2e 获得 10 积分
   const POINTS_PER_KG = 10;
 
+  /* 超时 / 节流常量（集中管理，便于调整） */
+  const AMAP_SCRIPT_TIMEOUT_MS = 8000;  // 高德脚本加载后等待初始化的上限
+  const PLUGIN_TIMEOUT_MS = 8000;       // 插件加载上限
+  const GEOCODE_TIMEOUT_MS = 12000;     // 单个地址解析上限
+  const SEARCH_TIMEOUT_MS = 20000;      // 单种方式路径规划上限
+  const MIN_PLAN_INTERVAL_MS = 300;     // 两次点击的最小间隔（防抖）
+  const MIN_TRIP_DISTANCE_M = 50;       // 起终点最小间距（米）
+
   /* ============================ 全局状态 ============================ */
   let map = null;
   let geocoder = null, driving = null, transfer = null, riding = null;
@@ -372,61 +448,240 @@
   let routeLines = { driving: [], transit: [], riding: [] }; // 各方式折线
   let hiddenMode = {};                     // 被隐藏的方式
   let routeResults = {};                   // 各方式成功结果
-  let settledCount = 0;                    // 已返回的规划任务数
   let selectedMode = null;                 // 当前选中的出行方式（默认=推荐方式）
   let hoverInfo = null;                    // 路线悬停信息窗体
   let chart = null;
 
+  // 请求锁与竞态控制
+  let planning = false;                    // 是否正在规划（同步置位，杜绝重复触发）
+  let lastPlanAt = 0;                      // 上次触发规划的时间戳（防抖）
+  let runId = 0;                           // 每次规划自增；回调里比对，丢弃过期结果
+  let settledModes = new Set();            // 本轮已结束的方式（防重复 markSettled）
+
   /* ============================ DOM 引用 ============================ */
   const $ = (id) => document.getElementById(id);
-  const startInput = $('start-input'), endInput = $('end-input');
-  const planBtn = $('plan-btn'), swapBtn = $('swap-btn');
-  const loadingMask = $('loading-mask'), mapOverlay = $('map-overlay');
+  const startInput = $('start-input');
+  const endInput = $('end-input');
+  const planBtn = $('plan-btn');
+  const swapBtn = $('swap-btn');
+  const panelEl = $('panel');
+  const panelToggle = $('panel-toggle');
+  const loadingMask = $('loading-mask');
+  const mapOverlay = $('map-overlay');
   const toastEl = $('toast');
-  const cards = document.querySelectorAll('.mode-card');
   const recommendBox = $('recommend-box');
-  const pointsSummary = $('points-summary'), pointsValue = $('points-value');
+  const pointsSummary = $('points-summary');
+  const pointsValue = $('points-value');
+  const cards = document.querySelectorAll('.mode-card');
   const modeTabs = document.querySelectorAll('.points-tab');
-  // 推荐框初始占位内容
+
+  /* 推荐框初始占位内容 */
   const RECOMMEND_PLACEHOLDER_HTML =
     '<span class="r-icon">🌿</span>' +
     '<span class="r-text"><span class="r-label">推荐出行方式</span>' +
     '<span class="r-mode">—</span>' +
     '<span class="r-sub">完成规划后，自动推荐碳排放最低的方式</span></span>';
-  recommendBox.innerHTML = RECOMMEND_PLACEHOLDER_HTML;
+  if (recommendBox) recommendBox.innerHTML = RECOMMEND_PLACEHOLDER_HTML;
 
-  /* ============================ 小工具 ============================ */
+  /* ============================ 基础小工具 ============================ */
+  // 归一化数字：非数字 / NaN / Infinity 统一返回 null，避免 NaN 污染核算与图表
+  function safeNumber(v) {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // HTML 转义：动态拼接进 innerHTML 的外部字符串一律先转义
+  function escapeHtml(s) {
+    return String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    }[c]));
+  }
+
   function isPlaceholder(v) { return !v || /YOUR_.*_HERE/.test(v); }
 
   let toastTimer = null;
   function toast(msg) {
+    if (!toastEl) return;
     toastEl.textContent = msg;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2600);
   }
 
+  // 全局异常/未处理 Promise 的提示节流，避免刷屏
+  let lastErrorToastAt = 0;
+  function throttleToast(msg) {
+    const now = Date.now();
+    if (now - lastErrorToastAt < 3000) return;
+    lastErrorToastAt = now;
+    toast(msg);
+  }
+
   function setLoading(on) {
-    planBtn.disabled = on;
-    planBtn.textContent = on ? '规划中…' : '开始规划';
-    loadingMask.classList.toggle('show', on);
+    if (planBtn) {
+      planBtn.disabled = on;
+      planBtn.textContent = on ? '规划中…' : '开始规划';
+    }
+    if (swapBtn) swapBtn.disabled = on;
+    if (loadingMask) loadingMask.classList.toggle('show', on);
   }
 
   function showMapOverlay(title, html) {
     const card = $('overlay-card');
+    if (!card || !mapOverlay) return;
     card.classList.toggle('primary', title.indexOf('Key') > -1);
-    card.innerHTML = '<h2>' + title + '</h2>' + html;
+    card.innerHTML = '<h2>' + escapeHtml(title) + '</h2>' + (html || '');
     mapOverlay.classList.remove('hidden');
   }
-  function hideMapOverlay() { mapOverlay.classList.add('hidden'); }
+  function hideMapOverlay() { if (mapOverlay) mapOverlay.classList.add('hidden'); }
+
+  function getCard(modeKey) {
+    return document.querySelector('.mode-card[data-mode="' + modeKey + '"]');
+  }
+
+  function setModeStatus(modeKey, text, cls) {
+    const card = getCard(modeKey);
+    if (!card) return;
+    const s = card.querySelector('[data-status]');
+    if (!s) return;
+    s.textContent = text;
+    s.className = 'mode-status' + (cls ? ' ' + cls : '');
+  }
+
+  function setModeDetail(modeKey, distText, timeText, carbonKg) {
+    const card = getCard(modeKey);
+    if (!card) return;
+    const d = card.querySelector('[data-dist]');
+    const t = card.querySelector('[data-time]');
+    const k = card.querySelector('[data-carbon]');
+    if (d) d.textContent = distText;
+    if (t) t.textContent = timeText;
+    if (k) k.textContent = carbonKg == null ? '—' : carbonKg.toFixed(2) + ' kg';
+  }
+
+  function formatDistance(m) {
+    const n = safeNumber(m);
+    if (n == null) return '—';
+    return n < 1000 ? Math.round(n) + ' 米' : (n / 1000).toFixed(1) + ' 公里';
+  }
+  function formatTime(s) {
+    const n = safeNumber(s);
+    if (n == null) return '—';
+    const total = Math.round(n / 60);
+    if (total < 60) return total + ' 分钟';
+    return Math.floor(total / 60) + ' 小时 ' + (total % 60) + ' 分';
+  }
+
+  /* ======================= 碳排放核算与积分 ======================= */
+  // 碳排放量（kg CO2e）= 距离(km) × 因子(g/km) / 1000
+  // 距离非法（null / NaN / <=0）时返回 null，由调用方按"数据异常"处理，
+  // 绝不能让 NaN 流入卡片、图表和积分。
+  function carbonKgOf(modeKey, distanceMeters) {
+    const d = safeNumber(distanceMeters);
+    const f = CARBON_FACTORS[FACTOR_KEY[modeKey]];
+    if (d == null || d <= 0 || !Number.isFinite(f)) return null;
+    return d / 1000 * f / 1000;
+  }
+
+  // 本次成功获取到有效路线（含有效距离与碳排）的出行方式
+  function availableModes() {
+    return MODE_KEYS.filter((k) => {
+      const r = routeResults[k];
+      return r && r.distance != null && safeNumber(r.carbonKg) != null;
+    });
+  }
+
+  // 推荐碳排放最低（即相对自驾减排量最大）的方式
+  function updateRecommendation() {
+    const avail = availableModes();
+    if (!avail.length) {
+      if (recommendBox) recommendBox.innerHTML = RECOMMEND_PLACEHOLDER_HTML;
+      return null;
+    }
+
+    let rec = avail[0];
+    avail.forEach((k) => { if (routeResults[k].carbonKg < routeResults[rec].carbonKg) rec = k; });
+
+    const base = routeResults.driving ? routeResults.driving.carbonKg : null;
+    let sub;
+    if (base == null) {
+      sub = '自驾路线未获取，暂无法对比减排量';
+    } else {
+      const save = base - routeResults[rec].carbonKg;
+      sub = save > 0
+        ? '预计比自驾减排 <b>' + save.toFixed(2) + ' kg CO2e</b>'
+        : '即自驾方式，碳排放为基准值';
+    }
+
+    if (recommendBox) {
+      recommendBox.innerHTML =
+        '<span class="r-icon">🌿</span>' +
+        '<span class="r-text"><span class="r-label">推荐出行方式</span>' +
+        '<span class="r-mode">' + escapeHtml(MODE_CONFIG[rec].label) + '</span>' +
+        '<span class="r-sub">' + sub + '</span></span>';
+    }
+    return rec;
+  }
+
+  function updateModeTabs() {
+    modeTabs.forEach((t) =>
+      t.classList.toggle('active', t.getAttribute('data-mode') === selectedMode));
+  }
+
+  // 积分 = 减排量(kg) × 10；减排量 = 自驾碳排放 - 所选方式碳排放
+  function refreshPoints() {
+    if (!pointsValue) return;
+    const bEl = pointsValue.querySelector('b');
+    if (!bEl) return;
+    const setPoints = (v) => { bEl.textContent = v; };
+
+    if (!selectedMode) {
+      setPoints('—');
+      if (pointsSummary) pointsSummary.textContent = '规划完成后，默认按推荐方式计算积分';
+      return;
+    }
+    const label = MODE_CONFIG[selectedMode] ? MODE_CONFIG[selectedMode].label : '';
+    const r = routeResults[selectedMode];
+    const rCarbon = r ? safeNumber(r.carbonKg) : null;
+    if (!r || r.distance == null || rCarbon == null) {
+      setPoints('—');
+      if (pointsSummary) pointsSummary.textContent = '「' + label + '」本次未获取到有效路线';
+      return;
+    }
+    const base = routeResults.driving;
+    const baseCarbon = base ? safeNumber(base.carbonKg) : null;
+    if (baseCarbon == null) {
+      setPoints('—');
+      if (pointsSummary) pointsSummary.textContent = '自驾基准缺失，暂无法计算减排积分';
+      return;
+    }
+    const saveKg = baseCarbon - rCarbon;
+    if (!Number.isFinite(saveKg) || saveKg <= 0) {
+      setPoints('0');
+      if (pointsSummary) pointsSummary.textContent = '选择「' + label + '」即基准方式，本次无减排积分';
+      return;
+    }
+    const points = Math.round(saveKg * POINTS_PER_KG);
+    if (pointsSummary) {
+      pointsSummary.textContent = '选择「' + label + '」出行，预计减排 ' +
+        saveKg.toFixed(2) + ' kg CO2e';
+    }
+    setPoints(points);
+  }
 
   /* ============================ 高德地图加载 ============================ */
   // JS API 2.0 以 <script> 标签加载，插件走回调，无 XHR 跨域限制
+  let amapScriptLoading = false;
+
   function loadAmap() {
+    if (amapScriptLoading) return;
+    amapScriptLoading = true;
+
     if (isPlaceholder(AMAP_KEY)) {
       showMapOverlay('⚠️ 尚未配置高德地图 Key', [
         '<ol>',
-        '<li>打开 <a href="https://console.amap.com" target="_blank">高德开放平台控制台</a>，注册/登录并创建「应用」；</li>',
+        '<li>打开 <a href="https://console.amap.com" target="_blank" rel="noopener noreferrer">高德开放平台控制台</a>，注册/登录并创建「应用」；</li>',
         '<li>为应用添加 Key，服务平台选择 <b>Web端（JS API）</b>；</li>',
         '<li>用编辑器打开本文件，将代码顶部的 <code>AMAP_KEY</code> 替换为你的 Key；</li>',
         '<li>2021 年 12 月后申请的 Key 需在控制台配置「安全密钥」，并同步替换 <code>AMAP_SECURITY_CODE</code>。</li>',
@@ -451,8 +706,8 @@
       + '&callback=amapInitCallback';
     script.async = true;
 
-    // Key 无效时高德会返回含错误信息的 JS（HTTP 仍为 200），
-    // 回调不会触发，因此加一个超时兜底提示
+    // Key 无效时高德会返回含错误信息的 JS（HTTP 仍为 200），回调不会触发，
+    // 因此加一个超时兜底提示
     let timeoutId = setTimeout(() => {
       console.error('[地图初始化失败] 高德脚本已加载但未触发回调，请检查 AMAP_KEY / 安全密钥是否有效');
       showMapOverlay('❌ 地图初始化失败', [
@@ -463,12 +718,15 @@
         '<li>网络无法访问 <code>webapi.amap.com</code>。</li>',
         '</ol>'
       ].join(''));
-    }, 8000);
-    script.onload = () => {}; // 成功与否以 amapInitCallback 为准
+    }, AMAP_SCRIPT_TIMEOUT_MS);
+
+    script.onload = () => { /* 成功与否以 amapInitCallback 为准 */ };
     script.onerror = () => {
       clearTimeout(timeoutId);
+      amapScriptLoading = false;
       console.error('[地图脚本加载失败] 无法访问 webapi.amap.com，请检查网络');
-      showMapOverlay('❌ 地图脚本加载失败', '<p style="font-size:13px;line-height:1.9">无法连接 <code>webapi.amap.com</code>，请检查网络后刷新页面。</p>');
+      showMapOverlay('❌ 地图脚本加载失败',
+        '<p style="font-size:13px;line-height:1.9">无法连接 <code>webapi.amap.com</code>，请检查网络后刷新页面。</p>');
     };
 
     window.__amapTimeout = timeoutId;
@@ -482,41 +740,109 @@
       initApp();
     } catch (e) {
       console.error(e);
-      showMapOverlay('❌ 地图初始化异常', '<p style="font-size:13px;line-height:1.9">' + e.message + '</p>');
+      showMapOverlay('❌ 地图初始化异常',
+        '<p style="font-size:13px;line-height:1.9">' + escapeHtml(e && e.message ? e.message : '未知错误') + '</p>');
     }
   };
 
   /* ============================ 初始化 ============================ */
   function initApp() {
-    map = new AMap.Map('map', {
-      center: DEFAULT_CENTER,
-      zoom: DEFAULT_ZOOM,
-      viewMode: '2D',
-    });
+    if (typeof AMap === 'undefined') {
+      showMapOverlay('❌ 地图加载异常', '<p style="font-size:13px;line-height:1.9">高德脚本未正确执行，请刷新重试。</p>');
+      return;
+    }
 
-    // 确保所需插件就绪（URL 已带 plugin 参数，这里做二次兜底）
-    ensurePlugins(['AMap.Geocoder', 'AMap.Driving', 'AMap.Transfer', 'AMap.Riding'], () => {
-      geocoder = new AMap.Geocoder({ city: DEFAULT_CITY });
-      driving  = new AMap.Driving({ policy: AMap.DrivingPolicy.LEAST_TIME });
-      transfer = new AMap.Transfer({ city: DEFAULT_CITY });
-      riding   = new AMap.Riding();
-      hideMapOverlay();
-      toast('地图已就绪，请输入起终点开始规划');
-    });
+    try {
+      map = new AMap.Map('map', {
+        center: DEFAULT_CENTER,
+        zoom: DEFAULT_ZOOM,
+        viewMode: '2D',
+      });
+    } catch (e) {
+      console.error('[地图创建失败]', e);
+      showMapOverlay('❌ 地图创建失败',
+        '<p style="font-size:13px;line-height:1.9">' + escapeHtml(e && e.message ? e.message : '未知错误') + '</p>');
+      return;
+    }
+
+    // 确保所需插件就绪（URL 已带 plugin 参数，这里做二次兜底 + 超时保护）
+    ensurePlugins(
+      ['AMap.Geocoder', 'AMap.Driving', 'AMap.Transfer', 'AMap.Riding'],
+      () => {
+        try {
+          geocoder = new AMap.Geocoder({ city: DEFAULT_CITY });
+          driving  = new AMap.Driving({ policy: AMap.DrivingPolicy.LEAST_TIME });
+          transfer = new AMap.Transfer({ city: DEFAULT_CITY });
+          riding   = new AMap.Riding();
+        } catch (e) {
+          console.error('[插件实例化失败]', e);
+          showMapOverlay('❌ 地图服务初始化失败',
+            '<p style="font-size:13px;line-height:1.9">' + escapeHtml(e && e.message ? e.message : '未知错误') + '</p>');
+          return;
+        }
+        hideMapOverlay();
+        toast('地图已就绪，请输入起终点开始规划');
+      },
+      () => {
+        showMapOverlay('❌ 地图插件加载失败',
+          '<p style="font-size:13px;line-height:1.9">路径规划插件未能加载，请检查网络后刷新页面。</p>');
+      }
+    );
   }
 
-  function ensurePlugins(names, cb) {
-    const missing = names.filter((n) => !AMap[n]);
+  // AMap.plugin 接受 "AMap.Driving" 这类带前缀的名字，但挂载后是 AMap.Driving，
+  // 所以检查时要剥掉 "AMap." 前缀，否则会误判为"插件缺失"。
+  function hasPlugin(name) {
+    return !!AMap[String(name).replace(/^AMap\./, '')];
+  }
+
+  function ensurePlugins(names, cb, onFail) {
+    const missing = names.filter((n) => !hasPlugin(n));
     if (!missing.length) { cb(); return; }
-    AMap.plugin(missing, cb);
+
+    let called = false;
+    const timer = setTimeout(() => {
+      if (called) return;
+      called = true;
+      console.error('[插件加载超时] 缺失：' + missing.join(', '));
+      if (onFail) onFail();
+    }, PLUGIN_TIMEOUT_MS);
+
+    try {
+      AMap.plugin(missing, () => {
+        if (called) return;
+        called = true;
+        clearTimeout(timer);
+        const stillMissing = names.filter((n) => !hasPlugin(n));
+        if (stillMissing.length) {
+          console.error('[插件加载不完整] 缺失：' + stillMissing.join(', '));
+          if (onFail) onFail();
+          return;
+        }
+        cb();
+      });
+    } catch (e) {
+      clearTimeout(timer);
+      console.error('[插件加载异常]', e);
+      if (onFail) onFail(e);
+    }
   }
 
   /* ============================ 路径数据处理 ============================ */
-  // 兼容 [lng,lat] 数组与 LngLat 对象
+  // 兼容 [lng,lat] 数组与 LngLat 对象；坐标非法（NaN）的点直接丢弃
   function normalizePath(path) {
-    return (path || []).map((p) => {
-      if (Array.isArray(p)) return [Number(p[0]), Number(p[1])];
-      if (p && p.lng !== undefined && p.lat !== undefined) return [p.lng, p.lat];
+    if (!Array.isArray(path)) return [];
+    return path.map((p) => {
+      if (Array.isArray(p)) {
+        const lng = safeNumber(p[0]);
+        const lat = safeNumber(p[1]);
+        return (lng == null || lat == null) ? null : [lng, lat];
+      }
+      if (p && p.lng !== undefined && p.lat !== undefined) {
+        const lng = safeNumber(p.lng);
+        const lat = safeNumber(p.lat);
+        return (lng == null || lat == null) ? null : [lng, lat];
+      }
       return null;
     }).filter(Boolean);
   }
@@ -526,7 +852,9 @@
     if (route && route.path && route.path.length) return normalizePath(route.path);
     const steps = (route && (route.steps || route.rideSteps)) || [];
     const pts = [];
-    steps.forEach((s) => { if (s && s.path) pts.push.apply(pts, normalizePath(s.path)); });
+    steps.forEach((s) => {
+      if (s && Array.isArray(s.path)) pts.push.apply(pts, normalizePath(s.path));
+    });
     return pts;
   }
 
@@ -534,40 +862,57 @@
   function extractTransitPath(route) {
     if (route && route.path && route.path.length) return normalizePath(route.path);
     const pts = [];
-    (route && route.segments ? route.segments : []).forEach((seg) => {
+    const segments = (route && Array.isArray(route.segments)) ? route.segments : [];
+    segments.forEach((seg) => {
+      if (!seg) return;
       const walk = seg.walking;
-      if (walk && walk.steps) {
-        walk.steps.forEach((s) => { if (s && s.path) pts.push.apply(pts, normalizePath(s.path)); });
+      if (walk && Array.isArray(walk.steps)) {
+        walk.steps.forEach((s) => {
+          if (s && Array.isArray(s.path)) pts.push.apply(pts, normalizePath(s.path));
+        });
       }
       // 公交/地铁段：2.0 为 seg.transit，1.4 为 seg.bus，均可能携带 path
       const transit = seg.transit || seg.bus;
       if (transit) {
         const list = Array.isArray(transit) ? transit : [transit];
-        list.forEach((t) => { if (t && t.path) pts.push.apply(pts, normalizePath(t.path)); });
+        list.forEach((t) => {
+          if (t && Array.isArray(t.path)) pts.push.apply(pts, normalizePath(t.path));
+        });
       }
     });
     return pts;
   }
 
+  // 取第一个路径方案（兼容 2.0 的 routes 与 1.4 的 plans）
+  function extractRoute(modeKey, result) {
+    if (!result) return null;
+    const routes = result.routes || result.plans || [];
+    return Array.isArray(routes) ? (routes[0] || null) : null;
+  }
+
   /* ============================ 地图绘制 ============================ */
   function drawRoute(modeKey, path, route) {
-    const color = MODE_CONFIG[modeKey].color;
+    const conf = MODE_CONFIG[modeKey];
+    if (!map || !conf || !path || !path.length) throw new Error('路线数据为空，无法绘制');
+
     // 白色衬底让线路更醒目，也便于多条线路重叠时区分
     const underlay = new AMap.Polyline({
       path: path, strokeColor: '#ffffff', strokeWeight: 10,
       strokeOpacity: 0.9, lineJoin: 'round', zIndex: 9,
     });
     const line = new AMap.Polyline({
-      path: path, strokeColor: color, strokeWeight: 6,
+      path: path, strokeColor: conf.color, strokeWeight: 6,
       strokeOpacity: 0.85, lineJoin: 'round', showDir: true, zIndex: 10,
     });
 
     // 悬停显示该路线的距离与预计耗时（悬停位置优先取鼠标处，取不到用路线中点兜底）
-    if (route && (route.distance != null || route.time != null)) {
+    const distance = safeNumber(route && route.distance);
+    const time = safeNumber(route && route.time);
+    if (distance != null || time != null) {
       line.on('mouseover', (e) => {
         try {
           line.setOptions({ strokeWeight: 8, strokeOpacity: 1, zIndex: 12 });
-          if (map.setCursor) map.setCursor('pointer');
+          if (map && typeof map.setCursor === 'function') map.setCursor('pointer');
           if (hoverInfo) hoverInfo.close();
           if (!hoverInfo) {
             hoverInfo = new AMap.InfoWindow({
@@ -575,10 +920,10 @@
               closeWhenClickMap: true,
             });
           }
-          hoverInfo.setContent('<div class="hover-tip">' + MODE_CONFIG[modeKey].label + '路线：' +
-            formatDistance(route.distance) + ' · 约 ' + formatTime(route.time) + '</div>');
+          hoverInfo.setContent('<div class="hover-tip">' + escapeHtml(conf.label) + '路线：' +
+            formatDistance(distance) + ' · 约 ' + formatTime(time) + '</div>');
           const pos = (e && e.lnglat) ? e.lnglat : path[Math.floor(path.length / 2)];
-          hoverInfo.open(map, pos);
+          if (pos) hoverInfo.open(map, pos);
         } catch (err) {
           console.error('[路线悬停提示异常]', err);
         }
@@ -586,7 +931,7 @@
       line.on('mouseout', () => {
         try {
           line.setOptions({ strokeWeight: 6, strokeOpacity: 0.85, zIndex: 10 });
-          if (map.setCursor) map.setCursor('default');
+          if (map && typeof map.setCursor === 'function') map.setCursor('default');
           if (hoverInfo) hoverInfo.close();
         } catch (err) {
           console.error('[路线悬停提示异常]', err);
@@ -613,259 +958,211 @@
   }
 
   function clearOverlays() {
-    if (!map) return;
-    if (hoverInfo) { hoverInfo.close(); hoverInfo = null; }
-    overlays.forEach((o) => map.remove(o));
+    if (map) {
+      if (hoverInfo) { try { hoverInfo.close(); } catch (e) { /* ignore */ } }
+      hoverInfo = null;
+      overlays.forEach((o) => { try { map.remove(o); } catch (e) { /* ignore */ } });
+    }
     overlays = [];
     routeLines = { driving: [], transit: [], riding: [] };
     hiddenMode = {};
     routeResults = {};
-    settledCount = 0;
+    settledModes = new Set();
     cards.forEach((c) => {
       c.classList.remove('dimmed');
       const s = c.querySelector('[data-status]');
-      s.textContent = '待规划'; s.className = 'mode-status';
-      c.querySelector('[data-dist]').textContent = '—';
-      c.querySelector('[data-time]').textContent = '—';
-      c.querySelector('[data-carbon]').textContent = '—';
+      if (s) { s.textContent = '待规划'; s.className = 'mode-status'; }
+      const d = c.querySelector('[data-dist]');
+      const t = c.querySelector('[data-time]');
+      const k = c.querySelector('[data-carbon]');
+      if (d) d.textContent = '—';
+      if (t) t.textContent = '—';
+      if (k) k.textContent = '—';
     });
     selectedMode = null;
-    recommendBox.innerHTML = RECOMMEND_PLACEHOLDER_HTML;
-    pointsSummary.textContent = '规划完成后，默认按推荐方式计算积分';
-    pointsValue.querySelector('b').textContent = '—';
+    if (recommendBox) recommendBox.innerHTML = RECOMMEND_PLACEHOLDER_HTML;
+    if (pointsSummary) pointsSummary.textContent = '规划完成后，默认按推荐方式计算积分';
+    if (pointsValue) {
+      const b = pointsValue.querySelector('b');
+      if (b) b.textContent = '—';
+    }
     modeTabs.forEach((t) => t.classList.remove('active'));
   }
 
-  function fitView() {
-    const lines = [].concat(routeLines.driving, routeLines.transit, routeLines.riding);
-    if (lines.length) map.setFitView(lines);
-  }
-
-  /* ============================ 结果展示 ============================ */
-  function setModeStatus(modeKey, text, cls) {
-    const card = document.querySelector('.mode-card[data-mode="' + modeKey + '"]');
-    const s = card.querySelector('[data-status]');
-    s.textContent = text;
-    s.className = 'mode-status' + (cls ? ' ' + cls : '');
-  }
-
-  function setModeDetail(modeKey, dist, time, carbonKg) {
-    const card = document.querySelector('.mode-card[data-mode="' + modeKey + '"]');
-    card.querySelector('[data-dist]').textContent = dist;
-    card.querySelector('[data-time]').textContent = time;
-    card.querySelector('[data-carbon]').textContent =
-      carbonKg == null ? '—' : carbonKg.toFixed(2) + ' kg';
-  }
-
-  function formatDistance(m) {
-    if (m == null) return '—';
-    return m < 1000 ? Math.round(m) + ' 米' : (m / 1000).toFixed(1) + ' 公里';
-  }
-  function formatTime(s) {
-    if (s == null) return '—';
-    const total = Math.round(s / 60);
-    if (total < 60) return total + ' 分钟';
-    return Math.floor(total / 60) + ' 小时 ' + (total % 60) + ' 分';
-  }
-
-  /* ======================= 碳排放核算与积分 ======================= */
-  // 碳排放量（kg CO2e）= 距离(km) × 因子(g/km) / 1000
-  function carbonKgOf(modeKey, distanceMeters) {
-    const fk = FACTOR_KEY[modeKey];
-    return distanceMeters / 1000 * (CARBON_FACTORS[fk] || 0) / 1000;
-  }
-
-  // 本次成功获取到路线的出行方式
-  function availableModes() {
-    return Object.keys(MODE_CONFIG)
-      .filter((k) => routeResults[k] && routeResults[k].distance != null);
-  }
-
-  // 推荐碳排放最低（即相对自驾减排量最大）的方式
-  function updateRecommendation() {
-    const avail = availableModes();
-    if (!avail.length) return null;
-
-    let rec = avail[0];
-    avail.forEach((k) => { if (routeResults[k].carbonKg < routeResults[rec].carbonKg) rec = k; });
-
-    const base = routeResults.driving && routeResults.driving.distance != null
-      ? routeResults.driving.carbonKg : null;
-    let sub;
-    if (base == null) {
-      sub = '自驾路线未获取，暂无法对比减排量';
-    } else {
-      const save = base - routeResults[rec].carbonKg;
-      sub = save > 0
-        ? '预计比自驾减排 <b>' + save.toFixed(2) + ' kg CO2e</b>'
-        : '即自驾方式，碳排放为基准值';
-    }
-
-    recommendBox.innerHTML =
-      '<span class="r-icon">🌿</span>' +
-      '<span class="r-text"><span class="r-label">推荐出行方式</span>' +
-      '<span class="r-mode">' + MODE_CONFIG[rec].label + '</span>' +
-      '<span class="r-sub">' + sub + '</span></span>';
-    return rec;
-  }
-
-  function updateModeTabs() {
-    modeTabs.forEach((t) =>
-      t.classList.toggle('active', t.getAttribute('data-mode') === selectedMode));
-  }
-
-  // 积分 = 减排量(kg) × 10；减排量 = 自驾碳排放 - 所选方式碳排放
-  function refreshPoints() {
-    if (!selectedMode) { pointsValue.querySelector('b').textContent = '—'; return; }
-    const r = routeResults[selectedMode];
-    if (!r || r.distance == null) {
-      pointsSummary.textContent = '「' + MODE_CONFIG[selectedMode].label + '」本次未获取到路线';
-      pointsValue.querySelector('b').textContent = '—';
-      return;
-    }
-    const base = routeResults.driving;
-    if (!base || base.distance == null) {
-      pointsSummary.textContent = '自驾基准缺失，暂无法计算减排积分';
-      pointsValue.querySelector('b').textContent = '—';
-      return;
-    }
-    const saveKg = base.carbonKg - r.carbonKg;
-    if (saveKg <= 0) {
-      pointsSummary.textContent = '选择「自驾」即基准方式，本次无减排积分';
-      pointsValue.querySelector('b').textContent = '0';
-      return;
-    }
-    const points = Math.round(saveKg * POINTS_PER_KG);
-    pointsSummary.innerHTML = '选择「' + MODE_CONFIG[selectedMode].label + '」出行，预计减排 ' +
-      saveKg.toFixed(2) + ' kg CO2e';
-    pointsValue.querySelector('b').textContent = points;
-  }
-
-  function markSettled() {
-    settledCount++;
-    if (settledCount >= 3) {
-      setLoading(false);
-      fitView();
-      const rec = updateRecommendation();
-      if (rec) selectedMode = rec; // 默认选中推荐（减排量最大）的方式
-      updateModeTabs();
-      refreshPoints();
-      renderCarbonChart();
+  // 只框选当前可见的路线（隐藏的方式不参与）
+  function fitVisibleRoutes() {
+    if (!map) return;
+    const lines = [];
+    MODE_KEYS.forEach((k) => {
+      if (hiddenMode[k]) return;
+      routeLines[k].forEach((l) => lines.push(l));
+    });
+    if (!lines.length) return;
+    try {
+      map.setFitView(lines);
+    } catch (e) {
+      console.error('[视野自适应失败]', e);
     }
   }
 
   /* ============================ 三种路径规划 ============================ */
-  // 每个 search 调用都包 try...catch：插件在参数非法 / Key 失效 / 网络异常时可能同步抛错，
-  // 此时也要标记"已结束"，避免 loading 永远不消失；异步失败则在回调里打印并提示。
-  function searchDriving(origin, dest) {
-    setModeStatus('driving', '规划中…');
+  function apiForMode(modeKey) {
+    if (modeKey === 'driving') return driving;
+    if (modeKey === 'transit') return transfer;
+    if (modeKey === 'riding') return riding;
+    return null;
+  }
+
+  // 单种方式的规划：请求锁 + 超时兜底 + 过期回调丢弃 + 回调内异常隔离
+  function searchMode(modeKey, origin, destination, rid) {
+    const conf = MODE_CONFIG[modeKey];
+    const api = apiForMode(modeKey);
+    let done = false;
+    let timer = null;
+
+    const settle = (statusText, cls) => {
+      if (done) return;
+      done = true;
+      if (timer) { clearTimeout(timer); timer = null; }
+      if (rid !== runId) return;          // 过期请求：不再更新 UI
+      if (statusText) setModeStatus(modeKey, statusText, cls);
+      settleOne(modeKey, rid);
+    };
+
+    if (!api) { settle('服务未就绪', 'err'); return; }
+
+    setModeStatus(modeKey, '规划中…');
+
+    timer = setTimeout(() => {
+      console.warn('[' + conf.label + '规划] 超时（' + SEARCH_TIMEOUT_MS + 'ms 未返回）');
+      settle('规划超时', 'err');
+    }, SEARCH_TIMEOUT_MS);
+
     try {
-      driving.search(origin, dest, (status, result) => {
-        if (status === 'complete') {
-          const route = result.routes && result.routes[0];
-          const path = extractStepsPath(route);
-          if (route && path.length) {
-            drawRoute('driving', path, route);
-            const carbonKg = carbonKgOf('driving', route.distance);
-            routeResults.driving = { distance: route.distance, time: route.time, carbonKg: carbonKg };
-            setModeDetail('driving', formatDistance(route.distance), formatTime(route.time), carbonKg);
-            setModeStatus('driving', '规划成功', 'ok');
-          } else {
-            console.error('[驾车规划] 返回数据异常', result);
-            setModeStatus('driving', '无路线数据', 'err');
-          }
-        } else {
-          console.error('[驾车规划失败] status=' + status, result);
-          setModeStatus('driving', status === 'no_data' ? '无可行路线' : '规划失败', 'err');
+      api.search(origin, destination, function (status, result) {
+        if (done) return;
+        if (rid !== runId) {
+          done = true;
+          if (timer) clearTimeout(timer);
+          return;
         }
-        markSettled();
+        try {
+          if (status !== 'complete' || !result) {
+            console.error('[' + conf.label + '规划失败] status=' + status, result);
+            settle(status === 'no_data' ? '无可行路线' : '规划失败', 'err');
+            return;
+          }
+          const route = extractRoute(modeKey, result);
+          const path = modeKey === 'transit'
+            ? extractTransitPath(route)
+            : extractStepsPath(route);
+
+          if (!route || !path || !path.length) {
+            console.error('[' + conf.label + '数据异常]', result);
+            settle('无路线数据', 'err');
+            return;
+          }
+
+          drawRoute(modeKey, path, route);
+
+          const distance = safeNumber(route.distance);
+          const time = safeNumber(route.time);
+          const carbonKg = carbonKgOf(modeKey, distance);
+          setModeDetail(modeKey, formatDistance(distance), formatTime(time), carbonKg);
+
+          if (carbonKg == null) {
+            settle('距离数据异常', 'err');
+            return;
+          }
+
+          routeResults[modeKey] = {
+            distance: distance, time: time, carbonKg: carbonKg,
+            label: conf.label, color: conf.color,
+          };
+          settle('规划成功', 'ok');
+        } catch (err) {
+          console.error('[' + conf.label + '结果处理异常]', err);
+          settle('解析失败', 'err');
+        }
       });
     } catch (e) {
-      console.error('[驾车规划调用异常]', e);
-      setModeStatus('driving', '规划失败', 'err');
-      markSettled();
+      console.error('[' + conf.label + '调用异常]', e);
+      settle('规划失败', 'err');
     }
   }
 
-  function searchTransit(origin, dest) {
-    setModeStatus('transit', '规划中…');
-    try {
-      transfer.search(origin, dest, (status, result) => {
-        if (status === 'complete') {
-          // 兼容 2.0 的 result.routes 与 1.4 的 result.plans
-          const routes = (result.routes || result.plans) || [];
-          const route = routes[0];
-          const path = extractTransitPath(route);
-          if (route && path.length) {
-            drawRoute('transit', path, route);
-            const carbonKg = carbonKgOf('transit', route.distance);
-            routeResults.transit = { distance: route.distance, time: route.time, carbonKg: carbonKg };
-            setModeDetail('transit', formatDistance(route.distance), formatTime(route.time), carbonKg);
-            setModeStatus('transit', '规划成功', 'ok');
-          } else {
-            console.error('[公交规划] 返回数据异常', result);
-            setModeStatus('transit', '无路线数据', 'err');
-          }
-        } else {
-          console.error('[公交规划失败] status=' + status, result);
-          setModeStatus('transit', status === 'no_data' ? '无可行路线' : '规划失败', 'err');
-        }
-        markSettled();
-      });
-    } catch (e) {
-      console.error('[公交规划调用异常]', e);
-      setModeStatus('transit', '规划失败', 'err');
-      markSettled();
-    }
+  function settleOne(modeKey, rid) {
+    if (rid !== runId) return;
+    if (settledModes.has(modeKey)) return;
+    settledModes.add(modeKey);
+    if (settledModes.size >= MODE_KEYS.length) finishPlan(rid);
   }
 
-  function searchRiding(origin, dest) {
-    setModeStatus('riding', '规划中…');
-    try {
-      riding.search(origin, dest, (status, result) => {
-        if (status === 'complete') {
-          const route = result.routes && result.routes[0];
-          const path = extractStepsPath(route);
-          if (route && path.length) {
-            drawRoute('riding', path, route);
-            const carbonKg = carbonKgOf('riding', route.distance);
-            routeResults.riding = { distance: route.distance, time: route.time, carbonKg: carbonKg };
-            setModeDetail('riding', formatDistance(route.distance), formatTime(route.time), carbonKg);
-            setModeStatus('riding', '规划成功', 'ok');
-          } else {
-            console.error('[骑行规划] 返回数据异常', result);
-            setModeStatus('riding', '无路线数据', 'err');
-          }
-        } else {
-          console.error('[骑行规划失败] status=' + status, result);
-          setModeStatus('riding', status === 'no_data' ? '无可行路线' : '规划失败', 'err');
-        }
-        markSettled();
-      });
-    } catch (e) {
-      console.error('[骑行规划调用异常]', e);
-      setModeStatus('riding', '规划失败', 'err');
-      markSettled();
+  function finishPlan(rid) {
+    if (rid !== runId) return;
+    planning = false;
+    setLoading(false);
+    fitVisibleRoutes();
+
+    const rec = updateRecommendation();
+    if (rec) selectedMode = rec;   // 默认选中推荐（减排量最大）的方式
+    updateModeTabs();
+    refreshPoints();
+    renderCarbonChart();
+
+    if (!availableModes().length) {
+      toast('三种方式均未规划成功，请换用更具体的地点名称再试');
     }
   }
 
   /* ============================ 地理编码 ============================ */
+  // 解析成功返回 { pos: [lng, lat], city }；带超时，避免 Promise 永远不 settle
   function geocodeAddress(address) {
     return new Promise((resolve, reject) => {
-      geocoder.getLocation(address, (status, result) => {
-        if (status === 'complete' && result.geocodes && result.geocodes.length) {
-          const loc = result.geocodes[0].location;
-          resolve([loc.lng, loc.lat]);
-        } else {
-          reject(new Error('无法解析地址：「' + address + '」，请换用更具体的地点名称'));
+      if (!geocoder) {
+        reject(new Error('地图服务尚未初始化完成，请稍后重试'));
+        return;
+      }
+      let settled = false;
+      const timer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        reject(new Error('地址解析超时：「' + address + '」，请检查网络后重试'));
+      }, GEOCODE_TIMEOUT_MS);
+
+      try {
+        geocoder.getLocation(address, (status, result) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+
+          const geo = result && Array.isArray(result.geocodes) ? result.geocodes[0] : null;
+          if (status !== 'complete' || !geo || !geo.location) {
+            reject(new Error('无法解析地址：「' + address + '」，请换用更具体的地点名称'));
+            return;
+          }
+          const lng = safeNumber(geo.location.lng);
+          const lat = safeNumber(geo.location.lat);
+          if (lng == null || lat == null) {
+            reject(new Error('地址坐标异常：「' + address + '」，请换一个地点再试'));
+            return;
+          }
+          resolve({ pos: [lng, lat], city: geo.city || geo.province || DEFAULT_CITY });
+        });
+      } catch (e) {
+        if (!settled) {
+          settled = true;
+          clearTimeout(timer);
+          reject(e);
         }
-      });
+      }
     });
   }
 
   /* ============================ 主流程 ============================ */
   // 两坐标球面距离（米），用于判断起终点是否几乎重合
   function coordDistanceMeters(a, b) {
+    if (!Array.isArray(a) || !Array.isArray(b)) return Infinity;
     const R = 6371000;
     const rad = (d) => d * Math.PI / 180;
     const dLat = rad(b[1] - a[1]);
@@ -876,9 +1173,12 @@
   }
 
   async function onPlan() {
-    if (planBtn.disabled) return;   // 规划进行中，忽略回车键等重复触发
-    const start = startInput.value.trim();
-    const end = endInput.value.trim();
+    if (planning) return;                       // 请求锁：规划中忽略一切重复触发
+    const now = Date.now();
+    if (now - lastPlanAt < MIN_PLAN_INTERVAL_MS) return;  // 防抖
+
+    const start = startInput ? startInput.value.trim() : '';
+    const end = endInput ? endInput.value.trim() : '';
     if (!start || !end) { toast('请先填写起点和终点'); return; }
     if (start === end) { toast('起点和终点相同，请填写两个不同的地点'); return; }
     if (!map || !geocoder) {
@@ -887,27 +1187,49 @@
       return;
     }
 
-    setLoading(true);   // 同步执行，按钮立即禁用，杜绝重复点击
+    lastPlanAt = now;
+    planning = true;
+    const rid = ++runId;      // 新一轮规划，旧回调全部作废
+    setLoading(true);         // 同步置位，按钮立即禁用
     clearOverlays();
 
     try {
-      const [origin, destination] = await Promise.all([
+      const [originInfo, destInfo] = await Promise.all([
         geocodeAddress(start), geocodeAddress(end),
       ]);
-      if (coordDistanceMeters(origin, destination) < 50) {
+      if (rid !== runId) return;   // 期间又发起了新规划：本轮回调全部丢弃
+
+      const origin = originInfo && originInfo.pos;
+      const destination = destInfo && destInfo.pos;
+      if (!origin || !destination) {
+        throw new Error('起终点坐标解析失败，请重试');
+      }
+      if (coordDistanceMeters(origin, destination) < MIN_TRIP_DISTANCE_M) {
         toast('起点和终点几乎在同一位置（相距不足 50 米），请调整后再试');
+        planning = false;
         setLoading(false);
         return;
       }
+
+      // 公交规划默认限定城市，这里按起点所在城市动态切换（不支持则安静跳过）
+      if (transfer && typeof transfer.setCity === 'function') {
+        try { transfer.setCity(originInfo.city || DEFAULT_CITY); }
+        catch (e) { console.warn('[公交城市设置失败]', e); }
+      }
+
       addStartEndMarkers(origin, destination);
       map.setZoomAndCenter(13, origin);
-      searchDriving(origin, destination);
-      searchTransit(origin, destination);
-      searchRiding(origin, destination);
+
+      searchMode('driving', origin, destination, rid);
+      searchMode('transit', origin, destination, rid);
+      searchMode('riding', origin, destination, rid);
     } catch (e) {
       console.error('[起终点解析失败]', e);
-      setLoading(false);
-      toast((e && e.message) ? e.message : '起终点解析失败，请检查输入后重试');
+      if (rid === runId) {
+        planning = false;
+        setLoading(false);
+        toast((e && e.message) ? e.message : '起终点解析失败，请检查输入后重试');
+      }
     }
   }
 
@@ -915,108 +1237,161 @@
   function renderCarbonChart() {
     const el = $('carbon-chart');
     const ph = $('chart-placeholder');
+    if (!el || !ph) return;
 
-    // 汇总本次成功路线的碳排放（kg CO2e）
-    const items = Object.keys(MODE_CONFIG).map((k) => {
+    // 汇总本次成功路线的碳排放（kg CO2e），过滤非法值
+    const items = MODE_KEYS.map((k) => {
       const r = routeResults[k];
-      return (r && r.distance != null)
-        ? { name: MODE_CONFIG[k].label, color: MODE_CONFIG[k].color, value: r.carbonKg }
+      const v = r ? safeNumber(r.carbonKg) : null;
+      return (r && r.distance != null && v != null)
+        ? { name: MODE_CONFIG[k].label, color: MODE_CONFIG[k].color, value: v }
         : null;
     }).filter(Boolean);
 
+    if (!window.echarts) {
+      if (chart) { try { chart.dispose(); } catch (e) { /* ignore */ } chart = null; }
+      ph.style.display = 'flex';
+      ph.textContent = '图表库未加载（请检查网络后刷新页面）';
+      return;
+    }
     if (!items.length) {
-      if (chart) chart.clear();
+      if (chart) { try { chart.clear(); } catch (e) { /* ignore */ } }
       ph.style.display = 'flex';
       ph.textContent = '本次规划未获取到路线，暂无数据';
       return;
     }
-    if (!window.echarts) {
+
+    ph.style.display = 'none';
+    try {
+      if (!chart) chart = echarts.init(el);
+    } catch (e) {
+      console.error('[图表初始化失败]', e);
       ph.style.display = 'flex';
-      ph.textContent = 'ECharts 未加载（请检查网络）';
+      ph.textContent = '图表初始化失败（可稍后刷新重试）';
       return;
     }
-    ph.style.display = 'none';
-    chart = chart || echarts.init(el);
 
     const sorted = items.slice().sort((a, b) => a.value - b.value);
-    chart.setOption({
-      grid: { left: 42, right: 48, top: 10, bottom: 22 },
-      xAxis: {
-        type: 'value', name: 'kg', nameTextStyle: { color: '#8a97a3' },
-        axisLabel: { fontSize: 11, color: '#8a97a3' },
-        splitLine: { lineStyle: { type: 'dashed', color: '#dfeaf2' } },
-      },
-      yAxis: {
-        type: 'category',
-        data: sorted.map((i) => i.name),
-        axisLabel: { fontSize: 12, color: '#46525c' },
-        axisLine: { lineStyle: { color: '#dfeaf2' } },
-        axisTick: { show: false },
-      },
-      series: [{
-        type: 'bar',
-        barWidth: 14,
-        data: sorted.map((i) => ({
-          value: +i.value.toFixed(3),
-          itemStyle: { color: i.color, borderRadius: [0, 4, 4, 0] },
-        })),
-        label: {
-          show: true, position: 'right', fontSize: 11, color: '#46525c',
-          formatter: (p) => p.value.toFixed(2),
+    try {
+      chart.setOption({
+        grid: { left: 42, right: 48, top: 10, bottom: 22 },
+        xAxis: {
+          type: 'value', name: 'kg', nameTextStyle: { color: '#8a97a3' },
+          axisLabel: { fontSize: 11, color: '#8a97a3' },
+          splitLine: { lineStyle: { type: 'dashed', color: '#dfeaf2' } },
         },
-      }],
-      tooltip: {
-        trigger: 'axis', axisPointer: { type: 'shadow' },
-        formatter: (params) => {
-          const p = params[0];
-          return p.name + '：' + p.value.toFixed(3) + ' kg CO2e';
+        yAxis: {
+          type: 'category',
+          data: sorted.map((i) => i.name),
+          axisLabel: { fontSize: 12, color: '#46525c' },
+          axisLine: { lineStyle: { color: '#dfeaf2' } },
+          axisTick: { show: false },
         },
-      },
-    });
+        series: [{
+          type: 'bar',
+          barWidth: 14,
+          data: sorted.map((i) => ({
+            value: +i.value.toFixed(3),
+            itemStyle: { color: i.color, borderRadius: [0, 4, 4, 0] },
+          })),
+          label: {
+            show: true, position: 'right', fontSize: 11, color: '#46525c',
+            formatter: (p) => (p && Number.isFinite(p.value)) ? p.value.toFixed(2) : '—',
+          },
+        }],
+        tooltip: {
+          trigger: 'axis', axisPointer: { type: 'shadow' },
+          formatter: (params) => {
+            const p = Array.isArray(params) ? params[0] : null;
+            if (!p || !Number.isFinite(p.value)) return '';
+            return p.name + '：' + p.value.toFixed(3) + ' kg CO2e';
+          },
+        },
+      }, true);
+      if (typeof chart.resize === 'function') chart.resize();
+    } catch (e) {
+      console.error('[图表渲染失败]', e);
+    }
   }
 
   /* ============================ 事件绑定 ============================ */
-  swapBtn.addEventListener('click', () => {
-    const t = startInput.value;
-    startInput.value = endInput.value;
-    endInput.value = t;
-  });
-  planBtn.addEventListener('click', onPlan);
-  [startInput, endInput].forEach((el) => {
-    el.addEventListener('keydown', (e) => { if (e.key === 'Enter') onPlan(); });
-  });
+  function bindEvents() {
+    if (swapBtn) {
+      swapBtn.addEventListener('click', () => {
+        if (planning) return;
+        if (!startInput || !endInput) return;
+        const t = startInput.value;
+        startInput.value = endInput.value;
+        endInput.value = t;
+      });
+    }
 
-  // 点击结果卡片：切换对应路线显示/隐藏
-  cards.forEach((card) => {
-    card.addEventListener('click', () => {
-      const modeKey = card.getAttribute('data-mode');
-      const lines = routeLines[modeKey];
-      if (!lines.length) { toast('该方式暂无路线，先点击「开始规划」'); return; }
-      hiddenMode[modeKey] = !hiddenMode[modeKey];
-      lines.forEach((l) => { hiddenMode[modeKey] ? l.hide() : l.show(); });
-      card.classList.toggle('dimmed', hiddenMode[modeKey]);
-      if (hoverInfo) { hoverInfo.close(); hoverInfo = null; }
+    if (planBtn) planBtn.addEventListener('click', onPlan);
+
+    [startInput, endInput].forEach((el) => {
+      if (!el) return;
+      el.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { e.preventDefault(); onPlan(); }
+      });
     });
-  });
 
-  // 碳积分：切换出行方式
-  modeTabs.forEach((tab) => {
-    tab.addEventListener('click', () => {
-      selectedMode = tab.getAttribute('data-mode');
-      updateModeTabs();
-      refreshPoints();
+    // 点击结果卡片：切换对应路线显示/隐藏
+    cards.forEach((card) => {
+      card.addEventListener('click', () => {
+        const modeKey = card.getAttribute('data-mode');
+        const lines = routeLines[modeKey];
+        if (!lines || !lines.length) { toast('该方式暂无路线，先点击「开始规划」'); return; }
+        hiddenMode[modeKey] = !hiddenMode[modeKey];
+        lines.forEach((l) => { try { hiddenMode[modeKey] ? l.hide() : l.show(); } catch (e) { /* ignore */ } });
+        card.classList.toggle('dimmed', !!hiddenMode[modeKey]);
+        if (hoverInfo) { try { hoverInfo.close(); } catch (e) { /* ignore */ } hoverInfo = null; }
+      });
     });
-  });
 
-  window.addEventListener('resize', () => { if (chart) chart.resize(); });
+    // 碳积分：切换出行方式
+    modeTabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        selectedMode = tab.getAttribute('data-mode');
+        updateModeTabs();
+        refreshPoints();
+      });
+    });
 
-  // 兜底：未捕获的异步异常不静默崩溃，打印到控制台并给出友好提示
-  window.addEventListener('unhandledrejection', (e) => {
-    console.error('[未处理的异步异常]', e.reason);
-    toast('网络或服务异常，请稍后重试');
-  });
+    // 移动端：折叠 / 展开控制面板（折叠后地图变大，需要通知地图与图表重算尺寸）
+    if (panelToggle) {
+      panelToggle.addEventListener('click', () => {
+        if (!panelEl) return;
+        const collapsed = panelEl.classList.toggle('collapsed');
+        panelToggle.textContent = collapsed ? '展开' : '收起';
+        panelToggle.setAttribute('aria-expanded', String(!collapsed));
+        setTimeout(() => {
+          if (map && typeof map.resize === 'function') map.resize();
+          if (chart && typeof chart.resize === 'function') chart.resize();
+        }, 280);
+      });
+    }
+
+    window.addEventListener('resize', () => {
+      if (map && typeof map.resize === 'function') map.resize();
+      if (chart && typeof chart.resize === 'function') chart.resize();
+    });
+    window.addEventListener('orientationchange', () => {
+      setTimeout(() => { if (chart) chart.resize(); }, 200);
+    });
+
+    // 兜底：未捕获的异步异常不静默崩溃，打印到控制台并给出友好提示
+    window.addEventListener('unhandledrejection', (e) => {
+      console.error('[未处理的异步异常]', e && e.reason);
+      throttleToast('网络或服务异常，请稍后重试');
+    });
+    // 兜底：同步脚本异常不白屏，至少保留控制台可排查
+    window.addEventListener('error', (e) => {
+      console.error('[全局脚本异常]', (e && e.message) ? e.message : e);
+    });
+  }
 
   /* ============================ 启动 ============================ */
+  bindEvents();
   loadAmap();
   </script>
 </body>
